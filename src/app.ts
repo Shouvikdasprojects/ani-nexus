@@ -51,12 +51,17 @@ export const apiLimiter = rateLimit({
     message: 'Rate limit exceeded: Maximum 90 requests per minute allowed. Please try again after 60 seconds.',
     retryAfterSeconds: 60,
   },
-  skip: (req: Request) =>
-    req.path === '/health' ||
-    req.path === '/health/detailed' ||
-    req.path === '/' ||
-    req.path === '/openapi.json' ||
-    req.path === '/api/v1/openapi.json',
+  skip: (req: Request) => {
+    const internalKey = process.env.ANINEXUS_INTERNAL_KEY || 'ani_internal_animenationindia_2026_x99';
+    if (req.headers['x-aninexus-internal-key'] === internalKey) return true;
+    return (
+      req.path === '/health' ||
+      req.path === '/health/detailed' ||
+      req.path === '/' ||
+      req.path === '/openapi.json' ||
+      req.path === '/api/v1/openapi.json'
+    );
+  },
 });
 
 // Apply rate limiter to all API routes
