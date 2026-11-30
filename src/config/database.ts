@@ -354,14 +354,30 @@ export async function isVault2Full(): Promise<boolean> {
   return isVault2FullFlag;
 }
 
+let isVault1BFullFlag = false;
+let lastVault1BCheck = 0;
 export async function isVault1BFull(): Promise<boolean> {
+  const now = Date.now();
+  if (now - lastVault1BCheck < STORAGE_CHECK_INTERVAL) {
+    return isVault1BFullFlag;
+  }
   const sizeMB = await getVaultLogicalMB(vault1bConnection);
-  return sizeMB >= PRIMARY_CAPACITY_LIMIT_MB;
+  isVault1BFullFlag = sizeMB >= PRIMARY_CAPACITY_LIMIT_MB;
+  lastVault1BCheck = now;
+  return isVault1BFullFlag;
 }
 
+let isVault2BFullFlag = false;
+let lastVault2BCheck = 0;
 export async function isVault2BFull(): Promise<boolean> {
+  const now = Date.now();
+  if (now - lastVault2BCheck < STORAGE_CHECK_INTERVAL) {
+    return isVault2BFullFlag;
+  }
   const sizeMB = await getVaultLogicalMB(vault2bConnection);
-  return sizeMB >= PRIMARY_CAPACITY_LIMIT_MB;
+  isVault2BFullFlag = sizeMB >= PRIMARY_CAPACITY_LIMIT_MB;
+  lastVault2BCheck = now;
+  return isVault2BFullFlag;
 }
 
 export async function getTargetMangaWriteModel(): Promise<Model<IManga>> {
