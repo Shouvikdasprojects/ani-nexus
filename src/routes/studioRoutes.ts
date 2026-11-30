@@ -121,6 +121,10 @@ studioRouter.get('/:slug', async (req: Request, res: Response): Promise<void> =>
     const targetSlug = String(req.params.slug).toLowerCase().trim();
     const cached = studioDetailCache.get(targetSlug);
     if (cached && Date.now() < cached.expiresAt) {
+      if (cached.data === null) {
+        res.status(404).json({ success: false, error: `Studio '${targetSlug}' not found.` });
+        return;
+      }
       res.json({ success: true, data: cached.data });
       return;
     }
@@ -160,6 +164,11 @@ studioRouter.get('/:slug', async (req: Request, res: Response): Promise<void> =>
     }
 
     if (!matchedStudio) {
+      if (studioDetailCache.size >= 100) {
+        const oldest = studioDetailCache.keys().next().value;
+        if (oldest) studioDetailCache.delete(oldest);
+      }
+      studioDetailCache.set(targetSlug, { data: null, expiresAt: Date.now() + STUDIOS_CACHE_TTL_MS });
       res.status(404).json({ success: false, error: `Studio '${targetSlug}' not found.` });
       return;
     }
