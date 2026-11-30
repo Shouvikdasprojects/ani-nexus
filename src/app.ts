@@ -52,8 +52,8 @@ export const apiLimiter = rateLimit({
     retryAfterSeconds: 60,
   },
   skip: (req: Request) => {
-    const internalKey = process.env.ANINEXUS_INTERNAL_KEY || 'ani_internal_animenationindia_2026_x99';
-    if (req.headers['x-aninexus-internal-key'] === internalKey) return true;
+    const internalKey = process.env.ANINEXUS_INTERNAL_KEY;
+    if (internalKey && req.headers['x-aninexus-internal-key'] === internalKey) return true;
     return (
       req.path === '/health' ||
       req.path === '/health/detailed' ||

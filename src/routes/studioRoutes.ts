@@ -5,6 +5,7 @@ import { findUnpaginatedMergedAcrossVaults } from '../utils/vaultQuery.js';
 export const studioRouter = Router();
 
 let studiosCache: { data: any[]; expiresAt: number } | null = null;
+const studioDetailCache = new Map<string, { data: any; expiresAt: number }>();
 const STUDIOS_CACHE_TTL_MS = 15 * 60 * 1000;
 
 function slugifyStudio(name: string): string {
@@ -118,6 +119,11 @@ studioRouter.get('/', async (_req: Request, res: Response): Promise<void> => {
 studioRouter.get('/:slug', async (req: Request, res: Response): Promise<void> => {
   try {
     const targetSlug = String(req.params.slug).toLowerCase().trim();
+    const cached = studioDetailCache.get(targetSlug);
+    if (cached && Date.now() < cached.expiresAt) {
+      res.json({ success: true, data: cached.data });
+      return;
+    }
     const franchises = await findUnpaginatedMergedAcrossVaults(getAllFranchiseModels(), {
       filter: { 'studios.0': { $exists: true } },
       projection: {
@@ -160,15 +166,23 @@ studioRouter.get('/:slug', async (req: Request, res: Response): Promise<void> =>
 
     works.sort((a, b) => (b.score || 0) - (a.score || 0));
 
+    const payload = {
+      studio: {
+        ...matchedStudio,
+        animeCount: works.length,
+        topWorks: works,
+      },
+    };
+
+    if (studioDetailCache.size >= 100) {
+      const oldest = studioDetailCache.keys().next().value;
+      if (oldest) studioDetailCache.delete(oldest);
+    }
+    studioDetailCache.set(targetSlug, { data: payload, expiresAt: Date.now() + STUDIOS_CACHE_TTL_MS });
+
     res.json({
       success: true,
-      data: {
-        studio: {
-          ...matchedStudio,
-          animeCount: works.length,
-          topWorks: works,
-        },
-      },
+      data: payload,
     });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });

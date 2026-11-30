@@ -140,7 +140,8 @@ export async function connectDatabase(): Promise<typeof mongoose> {
     try {
       vault1cConnection = mongoose.createConnection(vault1cUri, {
         maxPoolSize: 10,
-        minPoolSize: 1,
+        minPoolSize: 0,
+        family: 4,
         serverSelectionTimeoutMS: 10000,
         socketTimeoutMS: 45000,
       });
@@ -417,6 +418,7 @@ export function getVaultHealthStatus() {
   return {
     vault1Primary: readyStates[mongoose.connection.readyState] || 'unknown',
     vault1bOverflow: vault1bConnection ? (readyStates[vault1bConnection.readyState] || 'unknown') : 'standby',
+    vault1cOverflow: vault1cConnection ? (readyStates[vault1cConnection.readyState] || 'unknown') : 'standby',
     vault2Reading: overflowConnection ? (readyStates[overflowConnection.readyState] || 'unknown') : 'standby',
     vault2bOverflow: vault2bConnection ? (readyStates[vault2bConnection.readyState] || 'unknown') : 'standby',
     vault3Realtime: realtimeConnection ? (readyStates[realtimeConnection.readyState] || 'unknown') : 'standby',
