@@ -17,9 +17,11 @@ dotenv.config();
 export const config = {
   port: Number(process.env.PORT) || 5055,
   env: process.env.NODE_ENV || 'development',
+  internalKey: process.env.ANINEXUS_INTERNAL_KEY || '',
   mongodb: {
     primaryUri: process.env.MONGODB_PRIMARY_URI || process.env.MONGODB_URI || '',
     vault1bUri: process.env.MONGODB_VAULT1B_URI || '',
+    vault1cUri: process.env.MONGODB_URI_VAULT_1C || '',
     overflowUri: process.env.MONGODB_OVERFLOW_URI || process.env.MONGODB_SECONDARY_URI || '',
     vault2bUri: process.env.MONGODB_VAULT2B_URI || '',
     realtimeUri: process.env.MONGODB_REALTIME_URI || '',
