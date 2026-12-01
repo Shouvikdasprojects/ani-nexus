@@ -505,5 +505,78 @@ export const openApiSpec = {
         responses: { '200': { description: 'Chapter feed and licensing URLs' } },
       },
     },
+    '/api/v1/studios': {
+      get: {
+        tags: ['Studios & Production'],
+        summary: 'List Animation Studios',
+        parameters: [
+          { name: 'search', in: 'query', schema: { type: 'string' } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 50 } },
+          { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
+        ],
+        responses: { '200': { description: 'Paginated animation studios list' } },
+      },
+    },
+    '/api/v1/studios/{slug}': {
+      get: {
+        tags: ['Studios & Production'],
+        summary: 'Studio Profile & Filmography',
+        parameters: [
+          { name: 'slug', in: 'path', required: true, schema: { type: 'string', example: 'madhouse' } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 25 } },
+          { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
+        ],
+        responses: {
+          '200': { description: 'Studio details and paginated anime catalog' },
+          '404': { description: 'Studio not found' },
+        },
+      },
+    },
+    '/api/v1/series/{slug}/reviews': {
+      get: {
+        tags: ['Anime Catalog & Series'],
+        summary: 'Series Community Reviews',
+        parameters: [
+          { name: 'slug', in: 'path', required: true, schema: { type: 'string', example: 'frieren-beyond-journeys-end' } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 20 } },
+          { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
+        ],
+        responses: { '200': { description: 'Aggregated anime reviews' } },
+      },
+    },
+    '/api/v1/series/{slug}/recommendations': {
+      get: {
+        tags: ['Anime Catalog & Series'],
+        summary: 'Similar Anime Recommendations',
+        parameters: [
+          { name: 'slug', in: 'path', required: true, schema: { type: 'string', example: 'frieren-beyond-journeys-end' } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 20 } },
+        ],
+        responses: { '200': { description: 'Recommended anime list' } },
+      },
+    },
+    '/api/v1/manga/{idOrSlug}/reviews': {
+      get: {
+        tags: ['Print Media (Manga & Novels)'],
+        summary: 'Manga Community Reviews',
+        parameters: [
+          { name: 'idOrSlug', in: 'path', required: true, schema: { type: 'string', example: 'berserk' } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 20 } },
+          { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
+        ],
+        responses: { '200': { description: 'Aggregated manga reviews' } },
+      },
+    },
+    '/api/v1/manga/{idOrSlug}/recommendations': {
+      get: {
+        tags: ['Print Media (Manga & Novels)'],
+        summary: 'Similar Manga Recommendations',
+        parameters: [
+          { name: 'idOrSlug', in: 'path', required: true, schema: { type: 'string', example: 'berserk' } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 20 } },
+        ],
+        responses: { '200': { description: 'Recommended manga list' } },
+      },
+    },
   },
 };
