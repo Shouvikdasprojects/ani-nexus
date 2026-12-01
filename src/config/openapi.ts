@@ -86,6 +86,7 @@ export const openApiSpec = {
                       properties: {
                         vault1Primary: { type: 'string', example: 'connected' },
                         vault1bOverflow: { type: 'string', example: 'connected' },
+                        vault1cOverflow: { type: 'string', example: 'connected' },
                         vault2Reading: { type: 'string', example: 'connected' },
                         vault2bOverflow: { type: 'string', example: 'connected' },
                         vault3Realtime: { type: 'string', example: 'connected' },
