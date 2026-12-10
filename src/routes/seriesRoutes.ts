@@ -69,9 +69,32 @@ seriesRouter.get('/:slug', async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
+    const cleanTrailer = (tr: any) => {
+      if (!tr || typeof tr !== 'object') return tr;
+      return {
+        ...tr,
+        ...(typeof tr.id === 'string' ? { id: tr.id.trim() } : {}),
+        ...(typeof tr.url === 'string' ? { url: tr.url.trim() } : {}),
+        ...(typeof tr.embedUrl === 'string' ? { embedUrl: tr.embedUrl.trim() } : {}),
+        ...(typeof tr.thumbnail === 'string' ? { thumbnail: tr.thumbnail.trim() } : {}),
+      };
+    };
+
+    const sanitized = {
+      ...franchise,
+      ...(franchise.trailer ? { trailer: cleanTrailer(franchise.trailer) } : {}),
+      ...(Array.isArray(franchise.timeline)
+        ? {
+            timeline: franchise.timeline.map((tl: any) =>
+              tl?.trailer ? { ...tl, trailer: cleanTrailer(tl.trailer) } : tl
+            ),
+          }
+        : {}),
+    };
+
     res.json({
       success: true,
-      data: franchise,
+      data: sanitized,
     });
   } catch (err: any) {
     res.status(500).json({

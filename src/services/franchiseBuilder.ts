@@ -311,13 +311,14 @@ export class FranchiseBuilder {
     // 7. Trailer Construction
     let trailerObj: any = null;
     if (aniMedia.trailer && aniMedia.trailer.site === 'youtube' && aniMedia.trailer.id) {
-      const ytid = aniMedia.trailer.id;
+      const ytid = String(aniMedia.trailer.id).trim();
+      const thumb = aniMedia.trailer.thumbnail ? String(aniMedia.trailer.thumbnail).trim() : `https://i.ytimg.com/vi/${ytid}/hqdefault.jpg`;
       trailerObj = {
         id: ytid,
         site: 'youtube',
         url: `https://www.youtube.com/watch?v=${ytid}`,
         embedUrl: `https://www.youtube.com/embed/${ytid}`,
-        thumbnail: aniMedia.trailer.thumbnail || `https://i.ytimg.com/vi/${ytid}/hqdefault.jpg`,
+        thumbnail: thumb,
         title: `${primaryTitle} Official Trailer`,
       };
     }

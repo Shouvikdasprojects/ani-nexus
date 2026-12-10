@@ -53,7 +53,11 @@ mangaRouter.get('/', async (req: Request, res: Response): Promise<void> => {
     }
 
     if (type) {
-      filter.type = type;
+      if (['WEB_NOVEL', 'NOVEL', 'NOVELS', 'LIGHT_NOVEL', 'LN'].includes(type)) {
+        filter.type = { $in: ['LIGHT_NOVEL', 'NOVEL', 'WEB_NOVEL'] };
+      } else {
+        filter.type = type;
+      }
     }
 
     if (country) {
@@ -70,13 +74,39 @@ mangaRouter.get('/', async (req: Request, res: Response): Promise<void> => {
 
     applyMangaAdultFilter(filter, req.query.isAdult);
 
-    const { total, results: items } = await findMergedAcrossVaults(getAllMangaModels(), {
-      filter,
-      sort: { 'scores.popularity': -1, 'scores.weightedAverage': -1 },
-      skip,
-      limit,
-      dedupeKey: 'slug',
-    });
+    let total = 0;
+    let items: any[] = [];
+
+    // Fast path: Use MongoDB $text index when q >= 3 chars before regex fallback
+    if (q && q.length >= 3) {
+      try {
+        const textFilter: any = { ...filter, $text: { $search: q } };
+        delete textFilter.$or;
+        const textRes = await findMergedAcrossVaults(getAllMangaModels(), {
+          filter: textFilter,
+          sort: { 'scores.popularity': -1, 'scores.weightedAverage': -1 },
+          skip,
+          limit,
+          dedupeKey: 'slug',
+        });
+        if (textRes.results.length > 0) {
+          total = textRes.total;
+          items = textRes.results;
+        }
+      } catch {}
+    }
+
+    if (items.length === 0) {
+      const regexRes = await findMergedAcrossVaults(getAllMangaModels(), {
+        filter,
+        sort: { 'scores.popularity': -1, 'scores.weightedAverage': -1 },
+        skip,
+        limit,
+        dedupeKey: 'slug',
+      });
+      total = regexRes.total;
+      items = regexRes.results;
+    }
 
     res.json({
       success: true,

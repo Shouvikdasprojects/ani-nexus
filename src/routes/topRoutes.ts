@@ -63,7 +63,8 @@ topRouter.get('/', async (req: Request, res: Response): Promise<void> => {
       mongoQuery['contentRating.isAdult'] = { $ne: true };
     }
 
-    const { total, results } = await findMergedAcrossVaults(getAllFranchiseModels(), {
+    const fetchLimit = Math.min(limit + 15, 65);
+    const { total, results: rawResults } = await findMergedAcrossVaults(getAllFranchiseModels(), {
       filter: mongoQuery,
       projection: {
         titles: 1,
@@ -71,6 +72,7 @@ topRouter.get('/', async (req: Request, res: Response): Promise<void> => {
         images: 1,
         classification: 1,
         contentRating: 1,
+        'timeline.ids': 1,
         'timeline.scores': 1,
         'timeline.languages': 1,
         'timeline.year': 1,
@@ -82,9 +84,27 @@ topRouter.get('/', async (req: Request, res: Response): Promise<void> => {
       },
       sort: sortObj,
       skip,
-      limit,
+      limit: fetchLimit,
       dedupeKey: 'slug',
     });
+
+    // Deduplicate across vaults by normalized title & primary MAL ID (e.g. steins-gate vs steinsgate)
+    const seenKeys = new Set<string>();
+    const results: any[] = [];
+    for (const item of rawResults) {
+      const normTitle = String(item.titles?.primary || item.titles?.english || item.slug || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+      const malId = item.timeline?.[0]?.ids?.malId;
+      const malKey = malId ? `mal:${malId}` : '';
+      if ((normTitle && seenKeys.has(normTitle)) || (malKey && seenKeys.has(malKey))) {
+        continue;
+      }
+      if (normTitle) seenKeys.add(normTitle);
+      if (malKey) seenKeys.add(malKey);
+      results.push(item);
+      if (results.length >= limit) break;
+    }
 
     res.json({
       success: true,
