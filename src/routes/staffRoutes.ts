@@ -5,6 +5,9 @@ import { escapeRegex } from '../utils/vaultQuery.js';
 
 export const staffRouter = Router();
 
+const enrichedStaffCooldown = new Map<number, number>();
+const STAFF_ENRICH_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 hours
+
 /**
  * GET /api/v1/staff/search?q={query}&limit=20
  * Search production staff, voice actors, and creators
@@ -72,9 +75,22 @@ staffRouter.get('/:idOrSlug', async (req: Request, res: Response): Promise<void>
       }
     }
 
-    // On-Demand Ingestion: if not in database, attempt real-time fetch & cache
-    if (!person && !isNaN(numericId)) {
-      const rawStaff = await characterStaffService.fetchStaffFromAniList(numericId);
+    // On-Demand Ingestion or Enrichment: if missing OR stub record lacks description/works, fetch full dossier from AniList
+    const targetStaffId = !isNaN(numericId) ? numericId : person?.staffId;
+    const isStubPerson =
+      person &&
+      !person.description &&
+      !person.about &&
+      (!Array.isArray(person.primaryWorks) || person.primaryWorks.length === 0) &&
+      (!Array.isArray(person.works) || person.works.length === 0);
+
+    if (
+      targetStaffId &&
+      (!person || isStubPerson) &&
+      Date.now() - (enrichedStaffCooldown.get(targetStaffId) || 0) > STAFF_ENRICH_COOLDOWN_MS
+    ) {
+      enrichedStaffCooldown.set(targetStaffId, Date.now());
+      const rawStaff = await characterStaffService.fetchStaffFromAniList(targetStaffId);
       if (rawStaff) {
         const saved = await characterStaffService.saveStaff(rawStaff);
         if (saved) person = saved.toObject();

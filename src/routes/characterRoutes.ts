@@ -5,6 +5,9 @@ import { escapeRegex } from '../utils/vaultQuery.js';
 
 export const characterRouter = Router();
 
+const enrichedCharCooldown = new Map<number, number>();
+const CHAR_ENRICH_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 hours
+
 /**
  * GET /api/v1/characters/search?q={query}&limit=20
  * Search characters across entire universal archive
@@ -72,9 +75,22 @@ characterRouter.get('/:idOrSlug', async (req: Request, res: Response): Promise<v
       }
     }
 
-    // On-Demand Ingestion: if not in database, attempt real-time fetch & cache
-    if (!character && !isNaN(numericId)) {
-      const rawChar = await characterStaffService.fetchCharacterFromAniList(numericId);
+    // On-Demand Ingestion or Enrichment: if missing OR stub record lacks description/appearances, fetch full dossier from AniList
+    const targetCharId = !isNaN(numericId) ? numericId : character?.characterId;
+    const isStubChar =
+      character &&
+      !character.description &&
+      !character.about &&
+      (!Array.isArray(character.mediaAppearances) || character.mediaAppearances.length === 0) &&
+      (!Array.isArray(character.appearances) || character.appearances.length === 0);
+
+    if (
+      targetCharId &&
+      (!character || isStubChar) &&
+      Date.now() - (enrichedCharCooldown.get(targetCharId) || 0) > CHAR_ENRICH_COOLDOWN_MS
+    ) {
+      enrichedCharCooldown.set(targetCharId, Date.now());
+      const rawChar = await characterStaffService.fetchCharacterFromAniList(targetCharId);
       if (rawChar) {
         const saved = await characterStaffService.saveCharacter(rawChar);
         if (saved) character = saved.toObject();
