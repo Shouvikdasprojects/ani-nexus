@@ -36,7 +36,20 @@ animeRouter.get('/:idOrSlug', async (req: Request, res: Response): Promise<void>
       };
     }
 
-    let franchise: any = await findFranchise(query);
+    let franchise: any = null;
+    if (isNumeric) {
+      const numId = Number(idOrSlug);
+      // Prioritize franchises where this ID is the primary entry (timeline.0)
+      franchise = await findFranchise({
+        $or: [
+          { 'timeline.0.ids.malId': numId },
+          { 'timeline.0.ids.aniId': numId },
+        ],
+      });
+    }
+    if (!franchise) {
+      franchise = await findFranchise(query);
+    }
 
     // On-demand fetch if numeric ID provided and not yet cached
     if (!franchise && isNumeric) {
