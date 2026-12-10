@@ -454,6 +454,31 @@ class AniListService {
     return data?.Page?.media || [];
   }
 
+  async searchManga(search: string, countryOfOrigin?: string): Promise<any[]> {
+    const query = `
+      query ($search: String, $countryOfOrigin: CountryCode) {
+        Page(page: 1, perPage: 5) {
+          media(search: $search, type: MANGA, countryOfOrigin: $countryOfOrigin, sort: SEARCH_MATCH, isAdult: false) {
+            id
+            idMal
+            title {
+              romaji
+              english
+              userPreferred
+            }
+            format
+            countryOfOrigin
+          }
+        }
+      }
+    `;
+
+    const variables: Record<string, any> = { search };
+    if (countryOfOrigin) variables.countryOfOrigin = countryOfOrigin;
+    const data = await this.fetchGraphQL(query, variables);
+    return data?.Page?.media || [];
+  }
+
   private readonly MANGA_DETAILS_FIELDS = `
   id
   idMal

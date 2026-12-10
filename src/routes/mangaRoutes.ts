@@ -7,6 +7,11 @@ import { anilistService } from '../services/anilistService.js';
 
 export const mangaRouter = Router();
 
+// In-memory cooldown to prevent repeated background AniList+MAL refreshes for the same slug
+const recentMangaRefresh = new Map<string, number>();
+const REFRESH_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 hours
+const STALE_DOC_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
 /**
  * Applies MAL / AniList style adult filtering:
  * - isAdult=all  -> returns both SFW and 18+ titles
@@ -35,9 +40,21 @@ mangaRouter.get('/', async (req: Request, res: Response): Promise<void> => {
     const country = req.query.country ? String(req.query.country).toUpperCase() : '';
     const status = req.query.status ? String(req.query.status).toUpperCase() : '';
     const genre = req.query.genre ? String(req.query.genre).trim() : '';
+    const sortParam = req.query.sort ? String(req.query.sort).trim().toLowerCase() : 'popular';
     const limit = Math.min(Number(req.query.limit) || 20, 50);
     const page = Math.max(Number(req.query.page) || 1, 1);
     const skip = (page - 1) * limit;
+
+    let mongoSort: Record<string, 1 | -1> = { 'scores.popularity': -1, 'scores.weightedAverage': -1 };
+    if (sortParam === 'rating' || sortParam === 'score' || sortParam === 'top-rated') {
+      mongoSort = { 'scores.weightedAverage': -1, 'scores.popularity': -1 };
+    } else if (sortParam === 'newest' || sortParam === 'latest') {
+      mongoSort = { releaseYear: -1, 'scores.popularity': -1 };
+    } else if (sortParam === 'favourites' || sortParam === 'favorites') {
+      mongoSort = { 'scores.favorites': -1, 'scores.weightedAverage': -1 };
+    } else if (sortParam === 'trending') {
+      mongoSort = { 'scores.popularity': -1, releaseYear: -1 };
+    }
 
     const filter: any = {};
 
@@ -84,7 +101,7 @@ mangaRouter.get('/', async (req: Request, res: Response): Promise<void> => {
         delete textFilter.$or;
         const textRes = await findMergedAcrossVaults(getAllMangaModels(), {
           filter: textFilter,
-          sort: { 'scores.popularity': -1, 'scores.weightedAverage': -1 },
+          sort: mongoSort,
           skip,
           limit,
           dedupeKey: 'slug',
@@ -99,13 +116,31 @@ mangaRouter.get('/', async (req: Request, res: Response): Promise<void> => {
     if (items.length === 0) {
       const regexRes = await findMergedAcrossVaults(getAllMangaModels(), {
         filter,
-        sort: { 'scores.popularity': -1, 'scores.weightedAverage': -1 },
+        sort: mongoSort,
         skip,
         limit,
         dedupeKey: 'slug',
       });
       total = regexRes.total;
       items = regexRes.results;
+    }
+
+    // Auto-seed from AniList + MAL if a text search returns 0 items in Vault 2/2B
+    if (q && q.length >= 3 && items.length === 0 && !status && !genre) {
+      try {
+        const aniMatches = await anilistService.searchManga(q, country || undefined);
+        const seeded: any[] = [];
+        for (const m of (aniMatches || []).slice(0, 3)) {
+          if (m?.id) {
+            const built = await mangaBuilder.buildAndSaveManga({ aniId: m.id, malId: m.idMal }).catch(() => null);
+            if (built) seeded.push(built.toObject ? built.toObject() : built);
+          }
+        }
+        if (seeded.length > 0) {
+          items = seeded;
+          total = seeded.length;
+        }
+      } catch {}
     }
 
     res.json({
@@ -269,6 +304,21 @@ mangaRouter.get('/:idOrSlug', async (req: Request, res: Response): Promise<void>
         error: `Manga/Novel entry '${param}' not found in Reading Archives (Vault 2 / 2B).`,
       });
       return;
+    }
+
+    // Background AniList + MAL auto-refresh if stale (>7d) or missing externalLinks/adaptations
+    const aniId = doc?.ids?.aniId;
+    const malId = doc?.ids?.malId;
+    if (aniId || malId) {
+      const updatedMs = doc.updatedAt ? new Date(doc.updatedAt).getTime() : 0;
+      const isStale = !updatedMs || Date.now() - updatedMs > STALE_DOC_AGE_MS;
+      const isIncomplete = !Array.isArray(doc.externalLinks) || doc.externalLinks.length === 0;
+      const lastRefresh = recentMangaRefresh.get(doc.slug) || 0;
+
+      if ((isStale || isIncomplete) && Date.now() - lastRefresh > REFRESH_COOLDOWN_MS) {
+        recentMangaRefresh.set(doc.slug, Date.now());
+        void mangaBuilder.buildAndSaveManga({ aniId, malId }).catch(() => {});
+      }
     }
 
     res.json({
