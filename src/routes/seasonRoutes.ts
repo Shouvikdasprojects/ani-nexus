@@ -131,13 +131,10 @@ seasonRouter.get('/upcoming', async (req: Request, res: Response): Promise<void>
     const skip = (page - 1) * limit;
 
     const query = {
-      $or: [
-        { 'timeline.status': 'NOT_YET_RELEASED' },
-        { 'timeline.year': { $gte: year } },
-      ],
+      'timeline.0.status': 'NOT_YET_RELEASED',
     };
 
-    const { total, results } = await findMergedAcrossVaults(getAllFranchiseModels(), {
+    let { total, results } = await findMergedAcrossVaults(getAllFranchiseModels(), {
       filter: query,
       projection: {
         titles: 1,
@@ -153,11 +150,37 @@ seasonRouter.get('/upcoming', async (req: Request, res: Response): Promise<void>
         'timeline.trailer': 1,
         totalEpisodes: 1,
       },
-      sort: { 'timeline.year': 1, 'timeline.0.scores.combinedAverage': -1 },
+      sort: { 'timeline.0.year': 1, 'timeline.0.scores.combinedAverage': -1 },
       skip,
       limit,
       dedupeKey: 'slug',
     });
+
+    if (total === 0) {
+      const futureRes = await findMergedAcrossVaults(getAllFranchiseModels(), {
+        filter: { 'timeline.0.year': { $gt: year } },
+        projection: {
+          titles: 1,
+          slug: 1,
+          images: 1,
+          classification: 1,
+          contentRating: 1,
+          'timeline.scores': 1,
+          'timeline.languages': 1,
+          'timeline.year': 1,
+          'timeline.format': 1,
+          'timeline.status': 1,
+          'timeline.trailer': 1,
+          totalEpisodes: 1,
+        },
+        sort: { 'timeline.0.year': 1 },
+        skip,
+        limit,
+        dedupeKey: 'slug',
+      });
+      total = futureRes.total;
+      results = futureRes.results;
+    }
 
     res.json({
       success: true,
