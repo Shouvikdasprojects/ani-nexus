@@ -17,6 +17,10 @@ import { anilistService } from '../services/anilistService.js';
 
 export const seriesRouter = Router();
 
+const seriesRefreshCooldown = new Map<string, number>();
+const SERIES_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 hours
+const ACTIVE_STATUS_STALE_MS = 24 * 60 * 60 * 1000; // 24 hours for RELEASING / NOT_YET_RELEASED
+
 /**
  * Helper to query seamlessly across Vault 1, Vault 1B & legacy fallback
  */
@@ -48,11 +52,19 @@ seriesRouter.get('/:slug', async (req: Request, res: Response): Promise<void> =>
         }
       }
     } else {
-      // Stale-While-Revalidate: check if revalidateAfter has passed
-      const now = new Date();
-      if (franchise.revalidateAfter && new Date(franchise.revalidateAfter) < now) {
-        // Trigger background revalidation non-blockingly
-        const malId = franchise.timeline?.[0]?.ids?.malId;
+      // Stale-While-Revalidate: refresh if expired, or RELEASING/NOT_YET_RELEASED older than 24h
+      const nowMs = Date.now();
+      const updatedMs = franchise.updatedAt ? new Date(franchise.updatedAt).getTime() : 0;
+      const isExpired = franchise.revalidateAfter && new Date(franchise.revalidateAfter).getTime() < nowMs;
+      const status = String(franchise.status || franchise.timeline?.[0]?.status || '').toUpperCase();
+      const isActiveStale =
+        (status === 'RELEASING' || status === 'NOT_YET_RELEASED') &&
+        (!updatedMs || nowMs - updatedMs > ACTIVE_STATUS_STALE_MS);
+      const lastRefresh = seriesRefreshCooldown.get(slug) || 0;
+
+      if ((isExpired || isActiveStale) && nowMs - lastRefresh > SERIES_COOLDOWN_MS) {
+        seriesRefreshCooldown.set(slug, nowMs);
+        const malId = franchise.ids?.malId || franchise.timeline?.[0]?.ids?.malId;
         if (malId) {
           franchiseBuilder.buildFromMalId(malId).catch((err) => {
             console.warn(`[Background Revalidation] Failed for ${slug}:`, err.message);

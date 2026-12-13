@@ -6,6 +6,17 @@ import { tmdbService } from './tmdbService.js';
 import { themesService } from './themesService.js';
 
 export class FranchiseBuilder {
+  private detectSeasonNumber(title: string): number {
+    const t = String(title || '');
+    const m1 = t.match(/\bseason\s*(\d+)\b/i);
+    if (m1?.[1]) return Math.max(1, parseInt(m1[1], 10));
+    const m2 = t.match(/\b(\d+)(?:st|nd|rd|th)\s+season\b/i);
+    if (m2?.[1]) return Math.max(1, parseInt(m2[1], 10));
+    const m3 = t.match(/\bS(\d+)\b/);
+    if (m3?.[1]) return Math.max(1, parseInt(m3[1], 10));
+    return 1;
+  }
+
   private slugify(text: string): string {
     return text
       .toLowerCase()
@@ -107,11 +118,13 @@ export class FranchiseBuilder {
     let watchProviders: Array<{ name: string; url: string; type: string }> = [];
     let tmdbEpisodes: any[] = [];
 
+    const detectedSeason = this.detectSeasonNumber(`${primaryTitle} ${romajiTitle}`);
+
     if (tmdbSearch) {
       const [images, providers, eps] = await Promise.all([
         tmdbService.getImages(tmdbSearch.id, tmdbSearch.type),
         tmdbService.getWatchProviders(tmdbSearch.id, tmdbSearch.type),
-        tmdbSearch.type === 'tv' ? tmdbService.getSeasonEpisodes(tmdbSearch.id, 1) : Promise.resolve([]),
+        tmdbSearch.type === 'tv' ? tmdbService.getSeasonEpisodes(tmdbSearch.id, detectedSeason) : Promise.resolve([]),
       ]);
       tmdbImages = images as any;
       watchProviders = providers;
@@ -414,25 +427,33 @@ export class FranchiseBuilder {
       episodes,
     };
 
-    // 11. Add Related Timeline Parts (Sequels, Prequels, Movies)
+    // 11. Add Related Timeline Parts (Clean Anime-only, Chronologically Sorted)
+    const ALLOWED_RELATIONS = new Set(['PREQUEL', 'SEQUEL', 'PARENT', 'SIDE_STORY', 'SPIN_OFF', 'ALTERNATIVE']);
+    const EXCLUDED_FORMATS = new Set(['MANGA', 'NOVEL', 'ONE_SHOT', 'MUSIC']);
     const timeline: ITimelinePart[] = [mainTimelinePart];
-    let partOrder = 2;
+    const seenAniIds = new Set<number>();
+    if (aniMedia.id) seenAniIds.add(aniMedia.id);
 
     if (aniMedia.relations?.edges && Array.isArray(aniMedia.relations.edges)) {
       for (const rel of aniMedia.relations.edges) {
         const relNode = rel.node;
-        if (!relNode || relNode.format === 'MANGA' || relNode.format === 'NOVEL') continue;
+        const relType = String(rel.relationType || '').toUpperCase();
+        const relFmt = String(relNode?.format || '').toUpperCase();
+        if (!relNode || EXCLUDED_FORMATS.has(relFmt) || !ALLOWED_RELATIONS.has(relType)) continue;
+        if (relNode.id && seenAniIds.has(relNode.id)) continue;
+        if (relNode.id) seenAniIds.add(relNode.id);
 
         const relEnglish = relNode.title?.english || null;
         const relRomaji = relNode.title?.romaji || 'Related Work';
         const relPrimary = relEnglish || relRomaji;
+        const relSlug = this.slugify(relPrimary) || `${slug}-rel-${relNode.id || timeline.length + 1}`;
 
-        const isSequelOrPrequel = rel.relationType === 'SEQUEL' || rel.relationType === 'PREQUEL';
+        const isSequelOrPrequel = relType === 'SEQUEL' || relType === 'PREQUEL' || relType === 'PARENT';
         const priority = isSequelOrPrequel ? 'Essential' : 'Recommended';
 
         timeline.push({
-          order: partOrder++,
-          partId: `${slug}-part-${partOrder}`,
+          order: 0,
+          partId: relSlug,
           partName: relPrimary,
           ids: {
             malId: relNode.idMal || null,
@@ -453,19 +474,32 @@ export class FranchiseBuilder {
           },
           trailer: null,
           languages: {
-            audioDubs: Array.from(verifiedDubs),
+            audioDubs: ['Japanese'],
             subtitles: ['English', 'Japanese'],
           },
           licensing: {
             isOfficiallyLicensed: true,
             notice: 'Official verified licensing details.',
-            platforms: watchProviders,
+            platforms: [],
           },
           songs: { openings: [], endings: [] },
           episodes: [],
         });
       }
     }
+
+    // Sort chronologically (earliest year first; null/TBA upcoming at the end)
+    timeline.sort((a, b) => {
+      const ya = typeof a.year === 'number' && a.year > 0 ? a.year : 9999;
+      const yb = typeof b.year === 'number' && b.year > 0 ? b.year : 9999;
+      if (ya !== yb) return ya - yb;
+      if (a.partId === mainTimelinePart.partId) return -1;
+      if (b.partId === mainTimelinePart.partId) return 1;
+      return (a.watchPriority === 'Essential' ? 0 : 1) - (b.watchPriority === 'Essential' ? 0 : 1);
+    });
+    timeline.forEach((part, idx) => {
+      part.order = idx + 1;
+    });
 
     // 12. Classification: Exhaustive Multi-Source Genres, Themes & Demographics Mapping
     const genreIconMap: Record<string, string> = {
