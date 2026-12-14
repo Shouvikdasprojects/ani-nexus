@@ -45,6 +45,7 @@ export interface TimelinePartNode {
   };
 }
 
+const MAX_RAM_CACHE = 250;
 const ramCache = new Map<string, { data: TimelinePartNode[]; fetchedAt: number }>();
 
 function slugify(name: string): string {
@@ -157,7 +158,7 @@ export async function buildRecursiveFranchiseTimeline(opts: {
         Date.now() - new Date(snap.cachedAt).getTime() < SNAPSHOT_TTL_MS
       ) {
         const list = snap.data as TimelinePartNode[];
-        ramCache.set(cacheKey, { data: list, fetchedAt: new Date(snap.cachedAt).getTime() });
+        ramCache.set(cacheKey, { data: list, fetchedAt: Date.now() });
         return { timeline: list, source: 'snapshot' };
       }
     } catch {}
@@ -184,41 +185,45 @@ export async function buildRecursiveFranchiseTimeline(opts: {
   let depth = 0;
 
   while (frontier.length > 0 && depth <= MAX_DEPTH && nodesMap.size < MAX_NODES) {
-    const batch = frontier.slice(0, 50);
-    frontier = frontier.slice(50);
+    const currentLevel = frontier;
+    frontier = [];
+    const nextLevelSet = new Set<number>();
 
-    const data = await anilistService.queryRaw(BATCH_QUERY, { ids: batch });
-    const mediaList: any[] = Array.isArray(data?.Page?.media) ? data.Page.media : [];
-    const nextFrontier: number[] = [];
-
-    for (const m of mediaList) {
-      if (!m?.id) continue;
-      const fmt = String(m.format || '').toUpperCase();
-      if (!ANIME_FORMATS.has(fmt)) continue;
+    for (let i = 0; i < currentLevel.length; i += 50) {
       if (nodesMap.size >= MAX_NODES) break;
+      const batch = currentLevel.slice(i, i + 50);
+      const data = await anilistService.queryRaw(BATCH_QUERY, { ids: batch });
+      const mediaList: any[] = Array.isArray(data?.Page?.media) ? data.Page.media : [];
 
-      nodesMap.set(Number(m.id), m);
+      for (const m of mediaList) {
+        if (!m?.id) continue;
+        const fmt = String(m.format || '').toUpperCase();
+        if (!ANIME_FORMATS.has(fmt)) continue;
+        if (nodesMap.size >= MAX_NODES) break;
 
-      const edges: any[] = Array.isArray(m.relations?.edges) ? m.relations.edges : [];
-      for (const edge of edges) {
-        const relType = String(edge?.relationType || '').toUpperCase();
-        const node = edge?.node;
-        if (!node?.id || String(node.type || '').toUpperCase() !== 'ANIME') continue;
-        if (!ALLOWED_RELATIONS.has(relType)) continue;
-        const nFmt = String(node.format || '').toUpperCase();
-        if (!ANIME_FORMATS.has(nFmt)) continue;
+        nodesMap.set(Number(m.id), m);
 
-        const nextId = Number(node.id);
-        if (!visited.has(nextId) && visited.size < MAX_NODES) {
-          visited.add(nextId);
-          relationHint.set(nextId, relType);
-          nextFrontier.push(nextId);
+        const edges: any[] = Array.isArray(m.relations?.edges) ? m.relations.edges : [];
+        for (const edge of edges) {
+          const relType = String(edge?.relationType || '').toUpperCase();
+          const node = edge?.node;
+          if (!node?.id || String(node.type || '').toUpperCase() !== 'ANIME') continue;
+          if (!ALLOWED_RELATIONS.has(relType)) continue;
+          const nFmt = String(node.format || '').toUpperCase();
+          if (!ANIME_FORMATS.has(nFmt)) continue;
+
+          const nextId = Number(node.id);
+          if (!visited.has(nextId) && visited.size < MAX_NODES) {
+            visited.add(nextId);
+            relationHint.set(nextId, relType);
+            nextLevelSet.add(nextId);
+          }
         }
       }
     }
 
-    if (nextFrontier.length > 0) {
-      frontier.push(...nextFrontier);
+    if (nextLevelSet.size > 0) {
+      frontier = Array.from(nextLevelSet);
     }
     depth++;
   }
@@ -307,6 +312,10 @@ export async function buildRecursiveFranchiseTimeline(opts: {
   });
 
   // 7. Persist in RAM + Vault 3 Snapshot
+  if (ramCache.size >= MAX_RAM_CACHE) {
+    const oldest = ramCache.keys().next().value;
+    if (oldest !== undefined) ramCache.delete(oldest);
+  }
   ramCache.set(cacheKey, { data: timeline, fetchedAt: Date.now() });
   getScheduleSnapshotModel()
     .findOneAndUpdate(

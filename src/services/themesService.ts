@@ -126,8 +126,8 @@ class ThemesService {
             );
           }
         }
-      } catch {
-        // Silent fallback
+      } catch (err: any) {
+        console.warn(`[ThemesService MAL Fallback] MAL ${malId} failed:`, err?.message || err);
       }
     }
 

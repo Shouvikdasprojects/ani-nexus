@@ -152,6 +152,10 @@ function scheduleBackgroundAutoSeed(entries: LiveRankEntry[]): void {
     for (const malId of candidates) {
       if (seeded >= MAX_AUTO_SEEDS_PER_REFRESH) break;
       try {
+        if (seedCooldown.size >= 500) {
+          const oldest = seedCooldown.keys().next().value;
+          if (oldest !== undefined) seedCooldown.delete(oldest);
+        }
         seedCooldown.set(malId, Date.now());
         const exists = await existsAcrossVaults(models, { 'timeline.ids.malId': malId });
         if (!exists) {
@@ -193,7 +197,7 @@ export async function getLiveRankingIds(key: RankingKey): Promise<LiveRankEntry[
           Date.now() - new Date(snap.cachedAt).getTime() < SNAPSHOT_MAX_AGE_MS
         ) {
           const snapEntries = snap.data as LiveRankEntry[];
-          ramCache.set(key, { entries: snapEntries, fetchedAt: new Date(snap.cachedAt).getTime() });
+          ramCache.set(key, { entries: snapEntries, fetchedAt: Date.now() });
           return snapEntries;
         }
       } catch {}

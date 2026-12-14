@@ -20,8 +20,18 @@ export interface MangaUpdatesEnrichment {
   source: 'MangaUpdates';
 }
 
+const MAX_SEARCH_CACHE = 200;
+const MAX_DETAIL_CACHE = 300;
 const searchCache = new Map<string, { data: any[]; fetchedAt: number }>();
 const detailCache = new Map<number, { data: MangaUpdatesEnrichment; fetchedAt: number }>();
+
+function setBounded<K, V>(map: Map<K, V>, key: K, val: V, max: number) {
+  if (map.size >= max) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, val);
+}
 
 function normalizeTitle(str: string): string {
   return String(str || '')
@@ -74,7 +84,7 @@ class MangaUpdatesService {
           imageUrl: rec.image?.url?.original || rec.image?.url?.thumb || null,
         }));
 
-      searchCache.set(cacheKey, { data: mapped, fetchedAt: Date.now() });
+      setBounded(searchCache, cacheKey, { data: mapped, fetchedAt: Date.now() }, MAX_SEARCH_CACHE);
       return mapped;
     } catch (err: any) {
       console.warn('[MangaUpdates Search Warning]:', err.message);
@@ -136,7 +146,7 @@ class MangaUpdatesService {
         source: 'MangaUpdates',
       };
 
-      detailCache.set(seriesId, { data: enriched, fetchedAt: Date.now() });
+      setBounded(detailCache, seriesId, { data: enriched, fetchedAt: Date.now() }, MAX_DETAIL_CACHE);
       return enriched;
     } catch (err: any) {
       console.warn('[MangaUpdates Detail Warning]:', err.message);
@@ -152,11 +162,17 @@ class MangaUpdatesService {
     const typeNorm = String(preferredType || '').toLowerCase().replace(/_/g, ' ');
 
     const exact = list.find((r) => normalizeTitle(r.title) === targetNorm);
-    const typeMatched = typeNorm
-      ? list.find((r) => String(r.type || '').toLowerCase().includes(typeNorm))
-      : null;
+    const strongPartial =
+      targetNorm.length >= 4
+        ? list.find((r) => {
+            const cand = normalizeTitle(r.title);
+            const matchesText = cand.includes(targetNorm) || targetNorm.includes(cand);
+            const matchesType = !typeNorm || String(r.type || '').toLowerCase().includes(typeNorm);
+            return matchesText && matchesType;
+          })
+        : null;
 
-    const picked = exact || typeMatched || list[0];
+    const picked = exact || strongPartial || null;
     if (!picked?.seriesId) return null;
 
     return this.getSeriesDetails(Number(picked.seriesId));

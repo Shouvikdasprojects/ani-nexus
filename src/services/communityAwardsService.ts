@@ -113,6 +113,7 @@ export interface CommunityYearAwards {
   }>;
 }
 
+const MAX_RAM_CACHE = 30;
 const ramCache = new Map<number, { data: CommunityYearAwards; fetchedAt: number }>();
 
 function mapEntry(m: any): CommunityAwardEntry | null {
@@ -151,7 +152,7 @@ export async function getCommunityAwardsByYear(
         Date.now() - new Date(snap.cachedAt).getTime() < SNAPSHOT_TTL_MS
       ) {
         const d = snap.data as CommunityYearAwards;
-        ramCache.set(year, { data: d, fetchedAt: new Date(snap.cachedAt).getTime() });
+        ramCache.set(year, { data: d, fetchedAt: Date.now() });
         return { data: d, source: 'vault3-snapshot' };
       }
     } catch {}
@@ -189,6 +190,10 @@ export async function getCommunityAwardsByYear(
     categories,
   };
 
+  if (ramCache.size >= MAX_RAM_CACHE) {
+    const oldest = ramCache.keys().next().value;
+    if (oldest !== undefined) ramCache.delete(oldest);
+  }
   ramCache.set(year, { data: payload, fetchedAt: Date.now() });
   getScheduleSnapshotModel()
     .findOneAndUpdate(

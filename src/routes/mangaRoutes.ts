@@ -92,39 +92,15 @@ mangaRouter.get('/', async (req: Request, res: Response): Promise<void> => {
 
     applyMangaAdultFilter(filter, req.query.isAdult);
 
-    let total = 0;
-    let items: any[] = [];
-
-    // Fast path: Use MongoDB $text index when q >= 3 chars before regex fallback
-    if (q && q.length >= 3) {
-      try {
-        const textFilter: any = { ...filter, $text: { $search: q } };
-        delete textFilter.$or;
-        const textRes = await findMergedAcrossVaults(getAllMangaModels(), {
-          filter: textFilter,
-          sort: mongoSort,
-          skip,
-          limit,
-          dedupeKey: 'slug',
-        });
-        if (textRes.results.length > 0) {
-          total = textRes.total;
-          items = textRes.results;
-        }
-      } catch {}
-    }
-
-    if (items.length === 0) {
-      const regexRes = await findMergedAcrossVaults(getAllMangaModels(), {
-        filter,
-        sort: mongoSort,
-        skip,
-        limit,
-        dedupeKey: 'slug',
-      });
-      total = regexRes.total;
-      items = regexRes.results;
-    }
+    const regexRes = await findMergedAcrossVaults(getAllMangaModels(), {
+      filter,
+      sort: mongoSort,
+      skip,
+      limit,
+      dedupeKey: 'slug',
+    });
+    let total = regexRes.total;
+    let items = regexRes.results;
 
     // Auto-seed from AniList + MAL if a text search returns 0 items in Vault 2/2B
     if (q && q.length >= 3 && items.length === 0 && !status && !genre) {
