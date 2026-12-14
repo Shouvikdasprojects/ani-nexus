@@ -14,6 +14,7 @@ import {
 import { franchiseBuilder } from '../services/franchiseBuilder.js';
 import { malService } from '../services/malService.js';
 import { anilistService } from '../services/anilistService.js';
+import { themesService } from '../services/themesService.js';
 
 export const seriesRouter = Router();
 
@@ -437,6 +438,75 @@ seriesRouter.get('/:slug/recommendations', async (req: Request, res: Response): 
     }
 
     res.json({ success: true, data: { slug, recommendations: recs } });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * GET /api/v1/series/:slug/themes
+ * Returns OP & ED theme songs for a series.
+ * If empty in DB, auto-enriches from AnimeThemes + Official MAL v2 and persists back to MongoDB.
+ */
+seriesRouter.get('/:slug/themes', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const slug = String(req.params.slug);
+    const franchise = await findFranchise(
+      { slug },
+      { slug: 1, titles: 1, songs: 1, 'timeline.0.ids': 1, 'timeline.0.songs': 1 }
+    );
+    if (!franchise) {
+      res.status(404).json({ success: false, error: `Franchise '${slug}' not found.` });
+      return;
+    }
+
+    const stored = franchise.songs || franchise.timeline?.[0]?.songs || null;
+    const storedOps = Array.isArray(stored?.openings) ? stored.openings : [];
+    const storedEds = Array.isArray(stored?.endings) ? stored.endings : [];
+
+    if (storedOps.length > 0 || storedEds.length > 0) {
+      res.json({
+        success: true,
+        source: 'vault',
+        data: {
+          slug,
+          openings: storedOps,
+          endings: storedEds,
+          total: storedOps.length + storedEds.length,
+        },
+      });
+      return;
+    }
+
+    const malId = franchise.timeline?.[0]?.ids?.malId || null;
+    const title = franchise.titles?.primary || franchise.titles?.english || slug;
+    const fetched = await themesService.getAnimeThemes(malId, title);
+
+    if (fetched.openings.length > 0 || fetched.endings.length > 0) {
+      // Persist asynchronously into the vault doc that owns this slug
+      setImmediate(async () => {
+        for (const model of getAllFranchiseModels()) {
+          try {
+            const upd = await model.updateOne(
+              { slug },
+              { $set: { 'timeline.0.songs': fetched } }
+            );
+            if (upd.matchedCount > 0) break;
+          } catch {}
+        }
+      });
+    }
+
+    res.json({
+      success: true,
+      source: fetched.openings.length + fetched.endings.length > 0 ? 'live-enriched' : 'none',
+      data: {
+        slug,
+        openings: fetched.openings,
+        endings: fetched.endings,
+        total: fetched.openings.length + fetched.endings.length,
+      },
+    });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }

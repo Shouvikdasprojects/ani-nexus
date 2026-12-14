@@ -82,6 +82,7 @@ app.get('/', (_req: Request, res: Response) => {
       series: '/api/v1/series/:slug',
       timeline: '/api/v1/series/:slug/timeline',
       episodes: '/api/v1/series/:slug/episodes',
+      seriesThemes: '/api/v1/series/:slug/themes',
       seriesCharacters: '/api/v1/series/:slug/characters',
       seriesStaff: '/api/v1/series/:slug/staff',
       seriesAdaptations: '/api/v1/series/:slug/adaptations',
