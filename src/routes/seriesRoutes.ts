@@ -15,6 +15,7 @@ import { franchiseBuilder } from '../services/franchiseBuilder.js';
 import { malService } from '../services/malService.js';
 import { anilistService } from '../services/anilistService.js';
 import { themesService } from '../services/themesService.js';
+import { buildRecursiveFranchiseTimeline } from '../services/timelineGraphService.js';
 
 export const seriesRouter = Router();
 
@@ -119,11 +120,12 @@ seriesRouter.get('/:slug', async (req: Request, res: Response): Promise<void> =>
 
 /**
  * GET /api/v1/series/:slug/timeline
- * Watch Order & Chronological Roadmap
+ * Complete Recursive Franchise Watch Order & Chronological Roadmap (Anime-Only, zero MUSIC/MANGA)
  */
 seriesRouter.get('/:slug/timeline', async (req: Request, res: Response): Promise<void> => {
   try {
     const slug = String(req.params.slug);
+    const forceRefresh = req.query.live === 'true';
     const franchise = await findFranchise({ slug }, { timeline: 1, titles: 1, images: 1 });
 
     if (!franchise) {
@@ -134,6 +136,40 @@ seriesRouter.get('/:slug/timeline', async (req: Request, res: Response): Promise
       return;
     }
 
+    const primaryIds = franchise.timeline?.[0]?.ids || {};
+    const malId = primaryIds.malId ? Number(primaryIds.malId) : null;
+    const aniId = primaryIds.aniId ? Number(primaryIds.aniId) : null;
+
+    // 1. Complete Recursive BFS Franchise Graph (cached in RAM + Vault 3 Snapshot)
+    try {
+      const bfs = await buildRecursiveFranchiseTimeline({
+        slug,
+        malId,
+        aniId,
+        forceRefresh,
+      });
+      if (bfs.timeline.length > 0) {
+        res.json({
+          success: true,
+          source: bfs.source,
+          data: {
+            franchise: franchise.titles?.primary,
+            slug,
+            currentMalId: malId,
+            currentAniId: aniId,
+            totalParts: bfs.timeline.length,
+            images: franchise.images,
+            timeline: bfs.timeline,
+          },
+        });
+        return;
+      }
+    } catch (err: any) {
+      console.warn(`[Timeline BFS Warning] ${slug}:`, err.message);
+    }
+
+    // 2. Resilient fallback: stored timeline filtered to anime-only & sorted chronologically
+    const allowedFormats = new Set(['TV', 'TV_SHORT', 'MOVIE', 'OVA', 'ONA', 'SPECIAL']);
     const seasonOrder: Record<string, number> = { WINTER: 1, SPRING: 2, SUMMER: 3, FALL: 4 };
     const getSortKey = (part: any): number => {
       if (part.releaseDate) {
@@ -146,6 +182,10 @@ seriesRouter.get('/:slug/timeline', async (req: Request, res: Response): Promise
     };
 
     const timelineWithImages = (franchise.timeline || [])
+      .filter((part: any) => {
+        const fmt = String(part.format || 'TV').toUpperCase();
+        return allowedFormats.has(fmt);
+      })
       .map((part: any) => ({
         ...part,
         images: part.images?.poster ? part.images : franchise.images,
@@ -160,9 +200,13 @@ seriesRouter.get('/:slug/timeline', async (req: Request, res: Response): Promise
 
     res.json({
       success: true,
+      source: 'vault-sorted',
       data: {
         franchise: franchise.titles?.primary,
         slug,
+        currentMalId: malId,
+        currentAniId: aniId,
+        totalParts: timelineWithImages.length,
         images: franchise.images,
         timeline: timelineWithImages,
       },
