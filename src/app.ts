@@ -101,7 +101,7 @@ app.get('/', (_req: Request, res: Response) => {
       seasonsNow: '/api/v1/seasons/now',
       seasonsUpcoming: '/api/v1/seasons/upcoming',
       seasonsArchive: '/api/v1/seasons/:year/:season',
-      top: '/api/v1/top?type={trending|latest|airing|upcoming|favourites|popular|rated|movies}&source={combined|mal|anilist}&isAdult={false|true|all}',
+      top: '/api/v1/top?type={trending|latest|updated|airing|upcoming|favourites|popular|rated|movies}&source={combined|mal|anilist}&isAdult={false|true|all}',
       awards: '/api/v1/awards',
       awardsLatest: '/api/v1/awards/latest',
       awardsYear: '/api/v1/awards/:year',

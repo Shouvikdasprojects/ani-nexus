@@ -129,7 +129,23 @@ export async function handleAnimeFilter(req: Request, res: Response): Promise<vo
       mongoQuery['timeline.year'] = Number(year);
     }
     if (season) {
-      mongoQuery['timeline.season'] = String(season).toUpperCase();
+      const sUpper = String(season).toUpperCase();
+      const monthMap: Record<string, string> = {
+        WINTER: '-(01|02|03)-',
+        SPRING: '-(04|05|06)-',
+        SUMMER: '-(07|08|09)-',
+        FALL: '-(10|11|12)-',
+      };
+      const seasonOr: any[] = [{ 'timeline.season': sUpper }];
+      if (monthMap[sUpper]) {
+        seasonOr.push({ 'timeline.releaseDate': new RegExp(monthMap[sUpper]) });
+      }
+      if (year) {
+        const yNum = Number(year);
+        seasonOr.push({ 'timeline.year': yNum, 'timeline.0.status': { $in: ['RELEASING', 'NOT_YET_RELEASED'] } });
+      }
+      if (Array.isArray(mongoQuery.$and)) mongoQuery.$and.push({ $or: seasonOr });
+      else mongoQuery.$and = [{ $or: seasonOr }];
     }
     if (format) {
       mongoQuery['timeline.format'] = String(format).toUpperCase();
@@ -159,6 +175,8 @@ export async function handleAnimeFilter(req: Request, res: Response): Promise<vo
       sortObj = { 'timeline.0.scores.mal.popularity': 1 };
     } else if (sortKey === 'newest' || sortKey === 'latest' || sortKey === 'start_date_desc') {
       sortObj = { 'timeline.0.year': -1, updatedAt: -1 };
+    } else if (sortKey === 'updated' || sortKey === 'updated_at_desc') {
+      sortObj = { updatedAt: -1, 'timeline.0.year': -1 };
     } else if (sortKey === 'trending') {
       sortObj = { 'timeline.0.scores.anilist.popularity': -1, 'timeline.0.year': -1 };
     } else if (sortKey === 'favourites' || sortKey === 'favorites') {

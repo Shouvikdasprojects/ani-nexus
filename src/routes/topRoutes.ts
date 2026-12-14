@@ -85,6 +85,11 @@ topRouter.get('/', async (req: Request, res: Response): Promise<void> => {
         sortObj = { 'timeline.0.year': -1, updatedAt: -1, 'timeline.0.scores.combinedAverage': -1 };
         break;
 
+      case 'updated':
+        liveKey = 'anilist_updated';
+        sortObj = { updatedAt: -1, 'timeline.0.year': -1 };
+        break;
+
       case 'airing':
         liveKey = source === 'anilist' ? 'anilist_season_now' : 'mal_airing';
         requiredPrimaryStatus = 'RELEASING';

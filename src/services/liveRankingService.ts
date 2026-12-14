@@ -9,6 +9,7 @@ export type RankingKey =
   | 'anilist_season_now'
   | 'anilist_upcoming'
   | 'anilist_latest'
+  | 'anilist_updated'
   | 'anilist_favourites'
   | 'anilist_popular'
   | 'anilist_top'
@@ -74,6 +75,9 @@ async function fetchAniListRanking(key: RankingKey): Promise<LiveRankEntry[]> {
       break;
     case 'anilist_latest':
       args = 'type: ANIME, isAdult: false, status_in: [RELEASING, FINISHED], sort: [START_DATE_DESC]';
+      break;
+    case 'anilist_updated':
+      args = 'type: ANIME, isAdult: false, sort: [UPDATED_AT_DESC]';
       break;
     case 'anilist_favourites':
       args = 'type: ANIME, isAdult: false, sort: [FAVOURITES_DESC]';
