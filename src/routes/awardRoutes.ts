@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { awardService } from '../services/awardService.js';
 import { getAllFranchiseModels } from '../config/database.js';
+import { getCommunityAwardsByYear } from '../services/communityAwardsService.js';
 
 export const awardRouter = Router();
 
@@ -142,6 +143,31 @@ awardRouter.post('/prune', async (_req: Request, res: Response) => {
       success: true,
       message: 'Rolling window pruning executed successfully.',
       data: result,
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * GET /api/v1/awards/:year/community
+ * Data-driven AniList Community Awards (13 dynamic categories: AOTY Top 3 + 11 genres + Best Movie)
+ */
+awardRouter.get('/:year/community', async (req: Request, res: Response) => {
+  try {
+    const year = parseInt(String(req.params.year), 10);
+    if (isNaN(year) || year < 1990 || year > new Date().getUTCFullYear() + 1) {
+      return res.status(400).json({ success: false, error: 'Invalid year parameter.' });
+    }
+    const forceLive = req.query.live === 'true';
+    const result = await getCommunityAwardsByYear(year, forceLive);
+    if (!result.data) {
+      return res.status(502).json({ success: false, error: 'Could not load community awards from AniList.' });
+    }
+    res.json({
+      success: true,
+      source: result.source,
+      data: result.data,
     });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });

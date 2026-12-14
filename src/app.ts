@@ -106,6 +106,7 @@ app.get('/', (_req: Request, res: Response) => {
       awards: '/api/v1/awards',
       awardsLatest: '/api/v1/awards/latest',
       awardsYear: '/api/v1/awards/:year',
+      awardsCommunity: '/api/v1/awards/:year/community',
       awardsCategory: '/api/v1/awards/category/:categorySlug',
       characters: '/api/v1/characters/:idOrSlug',
       charactersSearch: '/api/v1/characters/search?q={name}',
