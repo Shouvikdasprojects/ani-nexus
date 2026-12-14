@@ -183,6 +183,11 @@ mangaRouter.get('/top', async (req: Request, res: Response): Promise<void> => {
         sortObj = { 'scores.popularity': -1, 'scores.weightedAverage': -1 };
         break;
 
+      case 'manhua':
+        filter.type = 'MANHUA';
+        sortObj = { 'scores.popularity': -1, 'scores.weightedAverage': -1 };
+        break;
+
       case 'novels':
         filter.type = { $in: ['LIGHT_NOVEL', 'WEB_NOVEL'] };
         sortObj = { 'scores.popularity': -1, 'scores.weightedAverage': -1 };

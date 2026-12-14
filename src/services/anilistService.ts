@@ -4,6 +4,10 @@ class AniListService {
   private lastRequestTime = 0;
   private minGapMs = 850; // Throttle to stay safely within 90 req/min limit
 
+  public async queryRaw(query: string, variables: Record<string, any> = {}): Promise<any | null> {
+    return this.fetchGraphQL(query, variables);
+  }
+
   private async fetchGraphQL(query: string, variables: Record<string, any> = {}, retryCount = 0): Promise<any | null> {
     const now = Date.now();
     const elapsed = now - this.lastRequestTime;

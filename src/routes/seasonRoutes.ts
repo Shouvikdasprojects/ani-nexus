@@ -3,6 +3,7 @@ import { getAllFranchiseModels } from '../config/database.js';
 import { existsAcrossVaults, findMergedAcrossVaults } from '../utils/vaultQuery.js';
 import { anilistService } from '../services/anilistService.js';
 import { franchiseBuilder } from '../services/franchiseBuilder.js';
+import { getLiveRankingIds, resolveFranchisesInOrder } from '../services/liveRankingService.js';
 
 export const seasonRouter = Router();
 
@@ -36,37 +37,68 @@ seasonRouter.get('/now', async (req: Request, res: Response): Promise<void> => {
     const page = Math.max(Number(req.query.page) || 1, 1);
     const skip = (page - 1) * limit;
 
-    // 1. Check local MongoDB Atlas across Vault 1 + Vault 1B
+    // 1. Check strict currently-airing status across all Franchise Vaults
     const query = {
-      timeline: {
-        $elemMatch: {
-          year,
-          status: { $in: ['RELEASING', 'FINISHED'] },
+      'contentRating.isAdult': { $ne: true },
+      $or: [
+        { 'timeline.0.status': 'RELEASING' },
+        {
+          timeline: {
+            $elemMatch: {
+              year,
+              season,
+              status: 'RELEASING',
+            },
+          },
         },
-      },
+      ],
+    };
+
+    const projection = {
+      titles: 1,
+      slug: 1,
+      images: 1,
+      classification: 1,
+      contentRating: 1,
+      'timeline.ids': 1,
+      'timeline.scores': 1,
+      'timeline.languages': 1,
+      'timeline.year': 1,
+      'timeline.season': 1,
+      'timeline.format': 1,
+      'timeline.status': 1,
+      totalEpisodes: 1,
     };
 
     const franchiseModels = getAllFranchiseModels();
-    const { total, results } = await findMergedAcrossVaults(franchiseModels, {
+    let orderedLive: any[] = [];
+    if (page === 1) {
+      try {
+        const liveEntries = await getLiveRankingIds('anilist_season_now');
+        if (liveEntries.length > 0) {
+          orderedLive = await resolveFranchisesInOrder(liveEntries, projection, 'false', 'RELEASING');
+        }
+      } catch {}
+    }
+
+    const { total, results: vaultResults } = await findMergedAcrossVaults(franchiseModels, {
       filter: query,
-      projection: {
-        titles: 1,
-        slug: 1,
-        images: 1,
-        classification: 1,
-        contentRating: 1,
-        'timeline.scores': 1,
-        'timeline.languages': 1,
-        'timeline.year': 1,
-        'timeline.format': 1,
-        'timeline.status': 1,
-        totalEpisodes: 1,
-      },
+      projection,
       sort: { 'timeline.0.scores.combinedAverage': -1 },
       skip,
       limit,
       dedupeKey: 'slug',
     });
+
+    const seenSlugs = new Set<string>();
+    const results: any[] = [];
+    for (const item of [...orderedLive, ...vaultResults]) {
+      const k = item.slug || String(item._id);
+      if (seenSlugs.has(k)) continue;
+      seenSlugs.add(k);
+      results.push(item);
+      if (results.length >= limit) break;
+    }
 
     // 2. Non-blocking asynchronous background ingestion if few entries in database
     if (total < 5) {
@@ -83,7 +115,7 @@ seasonRouter.get('/now', async (req: Request, res: Response): Promise<void> => {
             }
           `;
 
-          const aniRes = await (anilistService as any).fetchGraphQL(gqlQuery, {
+          const aniRes = await anilistService.queryRaw(gqlQuery, {
             year,
             season,
             perPage: 6,
