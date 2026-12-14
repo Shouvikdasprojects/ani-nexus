@@ -117,6 +117,8 @@ app.get('/', (_req: Request, res: Response) => {
       mangaTop: '/api/v1/manga/top?type={popular|rated|manhwa|novels}&isAdult={false|true|all}',
       mangaManhwa: '/api/v1/manga/manhwa',
       mangaTypes: '/api/v1/manga/types',
+      mangaExternalSearch: '/api/v1/manga/external/search?q={title}',
+      mangaEnrichment: '/api/v1/manga/:idOrSlug/enrichment',
       mangaEntry: '/api/v1/manga/:idOrSlug',
       mangaAdaptations: '/api/v1/manga/:idOrSlug/adaptations',
       mangaCharacters: '/api/v1/manga/:idOrSlug/characters',

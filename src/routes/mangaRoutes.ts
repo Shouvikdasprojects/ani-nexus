@@ -1,9 +1,10 @@
 import { Router, Request, Response } from 'express';
-import { getAllMangaModels } from '../config/database.js';
+import { getAllMangaModels, getScheduleSnapshotModel } from '../config/database.js';
 import { escapeRegex, findOneAcrossVaults, findMergedAcrossVaults, countAcrossVaults } from '../utils/vaultQuery.js';
 import { mangaBuilder } from '../services/mangaBuilder.js';
 import { mangadexService } from '../services/mangadexService.js';
 import { anilistService } from '../services/anilistService.js';
+import { mangaUpdatesService } from '../services/mangaUpdatesService.js';
 
 export const mangaRouter = Router();
 
@@ -270,6 +271,92 @@ mangaRouter.get('/manhwa', async (req: Request, res: Response): Promise<void> =>
       success: true,
       data: items,
       total: items.length,
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * GET /api/v1/manga/external/search?q={title}&limit=10
+ * Live MangaUpdates v1 search (great for Web Novels, Light Novels, Manhwa & Manhua)
+ */
+mangaRouter.get('/external/search', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const q = String(req.query.q || '').trim();
+    const limit = Math.min(Number(req.query.limit) || 10, 20);
+    if (!q) {
+      res.status(400).json({ success: false, error: 'Query parameter ?q= is required.' });
+      return;
+    }
+
+    const results = await mangaUpdatesService.searchSeries(q, limit);
+    res.json({
+      success: true,
+      source: 'MangaUpdates',
+      total: results.length,
+      data: results,
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * GET /api/v1/manga/:idOrSlug/enrichment
+ * Fetches & caches deep MangaUpdates v1 metadata (publishers, license status, detailed chapters, tags)
+ */
+mangaRouter.get('/:idOrSlug/enrichment', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const idOrSlug = String(req.params.idOrSlug).trim();
+    const manga = await findMangaAcrossVaults(idOrSlug);
+    if (!manga) {
+      res.status(404).json({ success: false, error: `Reading entry '${idOrSlug}' not found.` });
+      return;
+    }
+
+    const snapshotId = `mu_enrich_${manga.slug || idOrSlug}`;
+    const forceLive = req.query.live === 'true';
+
+    if (!forceLive) {
+      try {
+        const snap = await getScheduleSnapshotModel().findOne({ snapshotId }).lean();
+        if (
+          snap?.data &&
+          Date.now() - new Date(snap.cachedAt).getTime() < 7 * 24 * 60 * 60 * 1000
+        ) {
+          res.json({
+            success: true,
+            source: 'vault3-snapshot',
+            data: snap.data,
+          });
+          return;
+        }
+      } catch {}
+    }
+
+    const title = manga.titles?.english || manga.titles?.primary || manga.titles?.romaji || '';
+    const enriched = await mangaUpdatesService.enrichByTitle(title, manga.type);
+
+    if (enriched) {
+      getScheduleSnapshotModel()
+        .findOneAndUpdate(
+          { snapshotId },
+          {
+            snapshotId,
+            data: enriched,
+            totalAiringThisWeek: 1,
+            cachedAt: new Date(),
+          },
+          { upsert: true }
+        )
+        .catch(() => {});
+    }
+
+    res.json({
+      success: true,
+      source: enriched ? 'MangaUpdates-live' : 'none',
+      data: enriched,
     });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
