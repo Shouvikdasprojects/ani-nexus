@@ -134,10 +134,29 @@ seriesRouter.get('/:slug/timeline', async (req: Request, res: Response): Promise
       return;
     }
 
-    const timelineWithImages = franchise.timeline?.map((part: any) => ({
-      ...part,
-      images: part.images?.poster ? part.images : franchise.images,
-    })) || [];
+    const seasonOrder: Record<string, number> = { WINTER: 1, SPRING: 2, SUMMER: 3, FALL: 4 };
+    const getSortKey = (part: any): number => {
+      if (part.releaseDate) {
+        const ts = Date.parse(part.releaseDate);
+        if (!Number.isNaN(ts)) return ts;
+      }
+      const y = Number(part.year) || 9999;
+      const s = seasonOrder[String(part.season || '').toUpperCase()] || 5;
+      return y * 100 + s;
+    };
+
+    const timelineWithImages = (franchise.timeline || [])
+      .map((part: any) => ({
+        ...part,
+        images: part.images?.poster ? part.images : franchise.images,
+      }))
+      .sort((a: any, b: any) => {
+        const ka = getSortKey(a);
+        const kb = getSortKey(b);
+        if (ka !== kb) return ka - kb;
+        return (Number(a.order) || 0) - (Number(b.order) || 0);
+      })
+      .map((part: any, idx: number) => ({ ...part, order: idx + 1 }));
 
     res.json({
       success: true,
