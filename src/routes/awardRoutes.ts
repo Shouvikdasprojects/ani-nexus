@@ -1,7 +1,64 @@
 import { Router, Request, Response } from 'express';
 import { awardService } from '../services/awardService.js';
+import { getAllFranchiseModels } from '../config/database.js';
 
 export const awardRouter = Router();
+
+/**
+ * Replaces stale/broken external award winner posters with verified posters
+ * straight from our Franchise Vaults (Vault 1 / 1B / 1C).
+ */
+async function hydrateAwardPosters(edition: any): Promise<any> {
+  if (!edition || !Array.isArray(edition.categories)) return edition;
+  const plain = typeof edition.toObject === 'function' ? edition.toObject() : { ...edition };
+
+  const slugs = Array.from(
+    new Set(
+      plain.categories
+        .map((c: any) => c?.winner?.franchiseSlug)
+        .filter((s: any): s is string => typeof s === 'string' && s.trim().length > 0)
+    )
+  );
+  if (slugs.length === 0) return plain;
+
+  const posterBySlug = new Map<string, string>();
+  try {
+    const docs = (
+      await Promise.all(
+        getAllFranchiseModels().map((model) =>
+          model
+            .find({ slug: { $in: slugs } }, { slug: 1, 'images.poster': 1, 'images.backdrop': 1 })
+            .lean()
+            .catch(() => [])
+        )
+      )
+    ).flat();
+
+    for (const d of docs) {
+      const p = d.images?.poster || d.images?.backdrop;
+      if (d.slug && p && !posterBySlug.has(d.slug)) {
+        posterBySlug.set(d.slug, p);
+      }
+    }
+  } catch {}
+
+  plain.categories = plain.categories.map((cat: any) => {
+    const wSlug = cat?.winner?.franchiseSlug;
+    const vaultPoster = wSlug ? posterBySlug.get(wSlug) : null;
+    if (vaultPoster) {
+      return {
+        ...cat,
+        winner: {
+          ...cat.winner,
+          imageUrl: vaultPoster,
+        },
+      };
+    }
+    return cat;
+  });
+
+  return plain;
+}
 
 /**
  * GET /api/v1/awards
@@ -31,7 +88,7 @@ awardRouter.get('/latest', async (_req: Request, res: Response) => {
     }
     res.json({
       success: true,
-      data: latest,
+      data: await hydrateAwardPosters(latest),
     });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
@@ -50,7 +107,7 @@ awardRouter.get('/current', async (_req: Request, res: Response) => {
     }
     res.json({
       success: true,
-      data: latest,
+      data: await hydrateAwardPosters(latest),
     });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
@@ -125,7 +182,12 @@ awardRouter.get('/:year', async (req: Request, res: Response) => {
       success: true,
       year,
       count: Array.isArray(result) ? result.length : 1,
-      data: Array.isArray(result) && result.length === 1 ? result[0] : result,
+      data:
+        Array.isArray(result) && result.length === 1
+          ? await hydrateAwardPosters(result[0])
+          : Array.isArray(result)
+          ? await Promise.all(result.map(hydrateAwardPosters))
+          : await hydrateAwardPosters(result),
     });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
