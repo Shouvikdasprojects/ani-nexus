@@ -254,6 +254,10 @@ export function getVault1BConnection(): Connection | null {
   return vault1bConnection;
 }
 
+export function getVault1CConnection(): Connection | null {
+  return vault1cConnection;
+}
+
 export function getVault2BConnection(): Connection | null {
   return vault2bConnection;
 }

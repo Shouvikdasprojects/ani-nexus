@@ -9,6 +9,7 @@ import {
   getVaultHealthStatus,
   getSecondaryConnection,
   getVault1BConnection,
+  getVault1CConnection,
   getVault2BConnection,
   getRealtimeConnection,
   getCharacterModel,
@@ -28,6 +29,7 @@ async function runAudit() {
 
   const v1Conn = mongoose.connection;
   const v1bConn = getVault1BConnection();
+  const v1cConn = getVault1CConnection();
   const v2Conn = getSecondaryConnection();
   const v2bConn = getVault2BConnection();
   const v3Conn = getRealtimeConnection();
@@ -35,6 +37,7 @@ async function runAudit() {
   const connections = [
     { name: 'Vault 1 (Primary Core Media)', conn: v1Conn },
     { name: 'Vault 1B (Primary Spillover)', conn: v1bConn },
+    { name: 'Vault 1C (Secondary Spillover)', conn: v1cConn },
     { name: 'Vault 2 (Reading Archive)', conn: v2Conn },
     { name: 'Vault 2B (Reading Spillover)', conn: v2bConn },
     { name: 'Vault 3 (Real-Time & Telemetry Hub)', conn: v3Conn },
