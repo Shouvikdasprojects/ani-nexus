@@ -578,5 +578,52 @@ export const openApiSpec = {
         responses: { '200': { description: 'Recommended manga list' } },
       },
     },
+    '/api/v1/series/{slug}/themes': {
+      get: {
+        tags: ['Master Franchises'],
+        summary: 'Series Opening & Ending Theme Songs',
+        description: 'Returns OP and ED themes from Vaults or enriches live via AnimeThemes & Official MAL v2 fallback.',
+        parameters: [
+          { name: 'slug', in: 'path', required: true, schema: { type: 'string', example: 'attack-on-titan' } },
+        ],
+        responses: { '200': { description: 'Opening and ending theme song lists' } },
+      },
+    },
+    '/api/v1/awards/{year}/community': {
+      get: {
+        tags: ['Anime Awards'],
+        summary: 'Community Data-Driven Anime Awards (13 Categories)',
+        description: 'Returns AniList SCORE_DESC AOTY Top 3 plus 12 genre/movie winners cached in Vault 3.',
+        parameters: [
+          { name: 'year', in: 'path', required: true, schema: { type: 'integer', example: 2026 } },
+          { name: 'live', in: 'query', schema: { type: 'boolean', default: false } },
+        ],
+        responses: { '200': { description: 'Community awards payload for the requested year' } },
+      },
+    },
+    '/api/v1/manga/external/search': {
+      get: {
+        tags: ['Print Media (Manga & Novels)'],
+        summary: 'Live MangaUpdates v1 Search',
+        description: 'Searches MangaUpdates v1 for Manga, Manhwa, Manhua, Light Novels & Web Novels.',
+        parameters: [
+          { name: 'q', in: 'query', required: true, schema: { type: 'string', example: 'Solo Leveling' } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 10 } },
+        ],
+        responses: { '200': { description: 'MangaUpdates v1 search results' } },
+      },
+    },
+    '/api/v1/manga/{idOrSlug}/enrichment': {
+      get: {
+        tags: ['Print Media (Manga & Novels)'],
+        summary: 'MangaUpdates v1 Deep Enrichment',
+        description: 'Returns licensed status, publishers, chapter/volume breakdown, categories, and Bayesian rating cached in Vault 3.',
+        parameters: [
+          { name: 'idOrSlug', in: 'path', required: true, schema: { type: 'string', example: '105398' } },
+          { name: 'live', in: 'query', schema: { type: 'boolean', default: false } },
+        ],
+        responses: { '200': { description: 'Enriched MangaUpdates v1 metadata' } },
+      },
+    },
   },
 };
