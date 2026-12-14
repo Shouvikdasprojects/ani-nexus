@@ -126,7 +126,11 @@ export async function fetchAndPersistWeeklySchedule(): Promise<{
               audioMode: 'SUB',
             };
           }
-          const dubs: string[] = Array.isArray(lang.dubbed) ? lang.dubbed : [];
+          const dubs: string[] = Array.isArray(lang.audioDubs)
+            ? lang.audioDubs
+            : Array.isArray(lang.dubbed)
+            ? lang.dubbed
+            : [];
           const hasHindiDub = dubs.some((x) => /hindi/i.test(String(x)));
           const hasDub = dubs.length > 0;
           return {
